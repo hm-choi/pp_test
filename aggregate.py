@@ -82,7 +82,7 @@ def experiment2(he, plain):
 
     out = ["## Experiment 2: Critical-boundary approximation (Section 5.5, Table 3)", "",
            "Squared two-sided t critical value, relative error against SciPy `t.ppf`; 65,536 df points",
-           "log-spaced over [3, 10^4] in two ciphertexts, alpha = 0.05, mean (standard deviation) over the",
+           "log-spaced over [3, 10^5] in two ciphertexts, alpha = 0.05, mean (standard deviation) over the",
            "repetitions.", "",
            "| Degree | Direct-DF MaxRE | Direct-DF MRE | Inverse-DF MaxRE | Inverse-DF MRE |", "|---|---|---|---|---|"]
 
@@ -97,7 +97,7 @@ def experiment2(he, plain):
 
         out.append(f"| {d} | " + " | ".join(cells) + " |")
 
-    out += ["", "Supplementary: plaintext MaxRE over [3, 10^4] for every significance level.", "",
+    out += ["", "Supplementary: plaintext MaxRE over [3, 10^5] for every significance level.", "",
             "| alpha | Degree | Direct-DF MaxRE | Inverse-DF MaxRE |", "|---|---|---|---|"]
 
     for a in ALPHAS:
