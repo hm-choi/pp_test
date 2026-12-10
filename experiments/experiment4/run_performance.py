@@ -1,11 +1,16 @@
 """Execution time and bootstrapping counts of the encrypted hypothesis tests.
 
-For every dataset comparison (experiments/common/cases.py), test and
-repetition: the statistics part and the decision part are timed separately
-(encryption and decryption excluded), together with their bootstrap counts.
+Welch's t-test and the F-test run on the dataset comparisons
+(experiments/common/cases.py), the Z-test on samples of finite populations
+with known variances (experiments/common/populations.py). For every
+comparison, test and repetition: the statistics part and the decision part
+are timed separately (encryption and decryption excluded), together with
+their bootstrap counts.
 For Welch's t-test, ApproxTCrit alone is timed once more on the same
 encrypted 1/df (it is part of the decision). The decision is decrypted after
 timing only to check it against the plaintext decision.
+
+Results: performance_raw.csv (Welch, F) and performance_ztest_raw.csv (Z).
 
 Run (inside the HEaaN container, cwd = project root):
     python3 experiments/experiment4/run_performance.py
@@ -15,13 +20,12 @@ import argparse
 import sys
 from pathlib import Path
 
-import numpy as np
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(PROJECT_ROOT))
 sys.path.append(str(PROJECT_ROOT / "experiments"))
 
 from common.cases import load_cases
+from common.populations import load_ztest_cases
 from common.he_utils import completed, first, make_engine, open_append, timed
 from common.plain import f_plain, welch_plain, z_plain
 
@@ -38,6 +42,7 @@ RAW_FIELDS = [
     "stats_time", "decision_time", "total_time", "stats_bootstraps", "decision_bootstraps",
     "critical_time", "plain_decision", "step_decision",
 ]
+Z_FIELDS = ["case", "workload", "comparison", "design", "n1", "n2", "seed"] + RAW_FIELDS[1:]
 
 
 def run(ht, test, case, c1, c2, plain):
@@ -49,8 +54,7 @@ def run(ht, test, case, c1, c2, plain):
     elif test == "f":
         st_, st, sb = timed(ht, lambda: ht.HE_F_statistics(c1, c2, n1, n2, R))
     else:
-        s1, s2 = np.var(case["x1"], ddof=1), np.var(case["x2"], ddof=1)
-        st_, st, sb = timed(ht, lambda: ht.HE_Z_statistic(c1, c2, n1, n2, s1, s2, R))
+        st_, st, sb = timed(ht, lambda: ht.HE_Z_statistic(c1, c2, n1, n2, case["var1"], case["var2"], R))
 
     rows = []
 
@@ -82,6 +86,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--reps", type=int, default=REPS)
     parser.add_argument("--cases", default="all")
+    parser.add_argument("--zcases", default="all", help="Z-test workloads (populations.WORKLOADS)")
     parser.add_argument("--tests", default=",".join(TESTS))
     parser.add_argument("--alphas", default=",".join(str(a) for a in ALPHAS))
     parser.add_argument("--out-dir", type=Path, default=RESULT_DIR)
@@ -90,6 +95,8 @@ def main():
     ALPHAS = [float(a) for a in args.alphas.split(",")]
     args.out_dir.mkdir(parents=True, exist_ok=True)
     raw_path = args.out_dir / "performance_raw.csv"
+    z_path = args.out_dir / "performance_ztest_raw.csv"
+    tests = args.tests.split(",")
 
     from engine.HEdata import Message
     from operators.HEhypo_test import HEHypothesisTesting
@@ -105,15 +112,13 @@ def main():
 
     for case_name, case in cases.items():
         x1, x2 = case["x1"], case["x2"]
-        s1, s2 = np.var(x1, ddof=1), np.var(x2, ddof=1)
 
         plain = {
             "welch": {a: welch_plain(x1, x2, a) for a in ALPHAS},
             "f": {a: f_plain(x1, x2, a) for a in ALPHAS},
-            "z": {a: z_plain(x1, x2, a, s1, s2) for a in ALPHAS},
         }
 
-        for test in args.tests.split(","):
+        for test in [t for t in tests if t != "z"]:
             ht = HEHypothesisTesting(engine)
 
             for rep in range(args.reps):
@@ -137,6 +142,38 @@ def main():
 
     file.close()
     print(f"saved {raw_path}")
+
+    if "z" in tests:
+        done = completed(z_path, ("case", "rep"), len(ALPHAS))
+        file, writer = open_append(z_path, Z_FIELDS)
+
+        for case_name, case in load_ztest_cases(args.zcases).items():
+            ht = HEHypothesisTesting(engine)
+
+            for rep in range(args.reps):
+                if (case_name, str(rep)) in done:
+                    continue
+
+                x1, x2, seed = case["sample"](rep)
+                plain = {a: z_plain(x1, x2, a, case["var1"], case["var2"]) for a in ALPHAS}
+                c1 = engine.enc(Message(x1, engine.log_slots))
+                c2 = engine.enc(Message(x2, engine.log_slots))
+                rows = run(ht, "z", case, c1, c2, plain)
+
+                for row in rows:
+                    row["step_decision"] = int(first(engine, row.pop("step")) > 0.5)
+                    writer.writerow({"case": case_name, "test": "z", "rep": rep, "seed": seed,
+                                     **{k: case[k] for k in ("workload", "comparison", "design", "n1", "n2")},
+                                     **{k: row.get(k, "") for k in RAW_FIELDS[3:]}})
+
+                file.flush()
+                r0 = rows[0]
+                print(f"{case_name} z rep={rep} total={r0['total_time']:.1f}s "
+                      f"bts={r0['stats_bootstraps'] + r0['decision_bootstraps']} "
+                      f"match={int(r0['step_decision'] == r0['plain_decision'])}", flush=True)
+
+        file.close()
+        print(f"saved {z_path}")
 
 
 if __name__ == "__main__":

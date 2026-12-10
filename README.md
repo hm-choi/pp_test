@@ -12,7 +12,8 @@ operators/     Encrypted hypothesis tests (HEhypo_test.py), inverse square root 
                step function (HEapprox.py)
 coeffs/        Chebyshev coefficients of the inverse square root, the critical values
                and the step function, and the notebook that generates them
-datasets/      Datasets of the six workloads
+datasets/      Datasets of the Welch and F workloads; population/: download and
+               preparation of the Z-test populations
 experiments/   experiment1 to experiment4, one folder per experiment of the paper,
                invsqrt (parameter search of the inverse square root), common
 results/       GPU results reported in the paper and their summary
@@ -35,6 +36,8 @@ Each experiment folder has its own README with the setting and the results.
 
 ## Workloads
 
+### Welch's t-test and F-test
+
 The dataset files are in `datasets/`. The workloads are defined in `experiments/common/cases.py`.
 
 | Workload | File | Attribute | Group 1 | Group 2 | n1 / n2 | [L, U] |
@@ -47,6 +50,22 @@ The dataset files are in `datasets/`. The workloads are defined in `experiments/
 | `bank_age_subscribed` | `bank-full.csv` | age | Subscribed | Not subscribed | 5,289 / 39,922 | [18, 95] |
 
 The Adult workloads use the first 1,024 records of each group. [L, U] are the minimum and maximum of the two groups and are treated as public, together with n1 and n2.
+
+### Z-test
+
+The Z-test needs the population variances, so its samples are drawn from finite populations with known variances. `datasets/population/download.sh` downloads the source files and `datasets/population/prepare.py` writes the populations and `populations.json` (size, mean, variance, minimum and maximum of each group). The cases are defined in `experiments/common/populations.py`.
+
+| Workload | Source | Attribute | Group 1 | Group 2 | N1 / N2 | [L, U] |
+| --- | --- | --- | --- | --- | --- | --- |
+| `acs_hours_sex` | ACS 2024 1-year PUMS | usual hours worked per week | Male | Female | 916,252 / 850,880 | [1, 99] |
+| `natality_weight_smoking` | NCHS Natality 2025 | birth weight (g), singleton births | Smoker | Non-smoker | 64,357 / 3,427,933 | [227, 8000] |
+| `hmda_rate_sex` | HMDA 2025 | interest rate (%), 30-year first-lien purchase loans, single applicant | Male | Female | 497,240 / 337,169 | [0, 20] |
+| `ppd_price_newbuild` | HM Land Registry Price Paid 2025 | price / 1000 (GBP) | New build | Existing | 60,857 / 770,664 | [0.001, 53000] |
+| `ppd_price_newbuild_clip` | HM Land Registry Price Paid 2025 | price / 1000 (GBP), in [10, 2000] | New build | Existing | 60,664 / 766,849 | [10, 2000] |
+
+Each workload has two comparisons: Group 1 vs Group 2 (diff) and two samples of one group (same, H0 true). Samples are drawn with replacement under fixed seeds, with n1 = n2 in {1,024, 4,096, 16,384, 32,768, 65,536} and, for diff only, 65,536 split in proportion to N1 / N2: 55 cases in all. The ACS PUMS records are treated as the population. The filters of each population are listed in `prepare.py`.
+
+Price Paid Data: contains HM Land Registry data © Crown copyright and database right 2025, licensed under the Open Government Licence v3.0.
 
 ## Environment
 

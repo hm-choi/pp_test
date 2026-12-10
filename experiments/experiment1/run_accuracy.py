@@ -1,10 +1,12 @@
 """Accuracy and decision agreement of the encrypted hypothesis tests.
 
-For every dataset comparison (experiments/common/cases.py), test and
-repetition, the encrypted statistics are computed once and every significance
-level is evaluated as a separate decision. Copies of the intermediate
-ciphertexts are decrypted afterwards (for the measurement only) and compared
-with the plaintext (SciPy) values.
+Welch's t-test and the F-test run on the dataset comparisons
+(experiments/common/cases.py), the Z-test on samples of finite populations
+with known variances (experiments/common/populations.py). For every
+comparison, test and repetition, the encrypted statistics are computed once
+and every significance level is evaluated as a separate decision. Copies of
+the intermediate ciphertexts are decrypted afterwards (for the measurement
+only) and compared with the plaintext (SciPy) values.
 
 Tests:
 - welch : s = T^2 - c^2 with the public bound max(R^2 / V_min, c_max^2),
@@ -12,11 +14,15 @@ Tests:
           the p-value from the decrypted T^2 and df;
 - f     : s = (s1^2 - F_L s2^2)(s1^2 - F_U s2^2) with the public bound
           m_L m_U; reports score, sign and step;
-- z     : s = Z^2 - z^2 with the public bound max(R^2 / V_public, z^2)
-          (sample variances used as the public variances).
+- z     : s = Z^2 - z^2 with the public bound max(R^2 / V_public, z^2),
+          V_public = sigma1^2 / n1 + sigma2^2 / n2 (population variances);
+          new samples in every repetition (seed recorded).
 
 invSqrt (welch): V in [_INV_SQRT_MIN, _INV_SQRT_MAX] (coeffs/invSqrt_coeffs.py)
 with the default degree and Newton iterations of HEHypothesisTesting.
+
+Results: accuracy_raw.csv / accuracy_summary.csv (Welch, F) and
+accuracy_ztest_raw.csv / accuracy_ztest_summary.csv (Z).
 
 Run (inside the HEaaN container, cwd = project root):
     python3 experiments/experiment1/run_accuracy.py
@@ -36,6 +42,7 @@ sys.path.append(str(PROJECT_ROOT))
 sys.path.append(str(PROJECT_ROOT / "experiments"))
 
 from common.cases import load_cases
+from common.populations import load_ztest_cases
 from common.he_utils import completed, first, make_engine, open_append
 from common.plain import f_plain, welch_plain, z_plain
 
@@ -56,6 +63,7 @@ RAW_FIELDS = [
     "he_sign", "he_step", "plain_decision", "step_decision", "score_decision",
     "plain_p", "he_p", "p_abs_err", "p_decision",
 ]
+Z_FIELDS = ["case", "workload", "comparison", "design", "n1", "n2", "seed"] + RAW_FIELDS[1:]
 
 
 def run_welch(engine, ht, case, c1, c2):
@@ -101,9 +109,8 @@ def run_f(engine, ht, case, c1, c2, plain):
 
 def run_z(engine, ht, case, c1, c2):
 
-    s1, s2 = np.var(case["x1"], ddof=1), np.var(case["x2"], ddof=1)
     tr = {}
-    st_ = ht.HE_Z_statistic(c1, c2, case["n1"], case["n2"], s1, s2, case["R"], 0.0, tr)
+    st_ = ht.HE_Z_statistic(c1, c2, case["n1"], case["n2"], case["var1"], case["var2"], case["R"], 0.0, tr)
     he_z = first(engine, tr["z"])
     rows = []
 
@@ -166,7 +173,9 @@ def summarize(raw_path, summary_path):
     rows = []
 
     for key, rs in groups.items():
-        dec = int(rs[0]["plain_decision"])
+        # Each row against its own plaintext decision (Z-test samples change
+        # per repetition); plain_decision = fraction of rejects.
+        match = lambda name, r: int(r[name]) == int(r["plain_decision"])
         p_rows = [r for r in rs if r["p_decision"] != ""]
         rows.append({
             **dict(zip(fields[:3], key)), "reps": len(rs),
@@ -179,10 +188,10 @@ def summarize(raw_path, summary_path):
             "score_bound": rs[0]["score_bound"],
             "plain_p": rs[0]["plain_p"],
             "p_abs_err_max": col(rs, "p_abs_err").max(),
-            "plain_decision": dec,
-            "step_match_rate": np.mean([int(r["step_decision"]) == dec for r in rs]),
-            "score_decision_match_rate": np.mean([int(r["score_decision"]) == dec for r in rs]),
-            "p_decision_match_rate": np.mean([int(r["p_decision"]) == dec for r in p_rows]) if p_rows else "",
+            "plain_decision": np.mean([int(r["plain_decision"]) for r in rs]),
+            "step_match_rate": np.mean([match("step_decision", r) for r in rs]),
+            "score_decision_match_rate": np.mean([match("score_decision", r) for r in rs]),
+            "p_decision_match_rate": np.mean([match("p_decision", r) for r in p_rows]) if p_rows else "",
             "step_min": col(rs, "he_step").min(),
             "step_max": col(rs, "he_step").max(),
         })
@@ -202,6 +211,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--reps", type=int, default=REPS)
     parser.add_argument("--cases", default="all")
+    parser.add_argument("--zcases", default="all", help="Z-test workloads (populations.WORKLOADS)")
     parser.add_argument("--tests", default=",".join(TESTS))
     parser.add_argument("--alphas", default="all")
     parser.add_argument("--out-dir", type=Path, default=RESULT_DIR)
@@ -213,6 +223,8 @@ def main():
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     raw_path = args.out_dir / "accuracy_raw.csv"
+    z_path = args.out_dir / "accuracy_ztest_raw.csv"
+    tests = args.tests.split(",")
 
     if not args.summary_only:
         from engine.HEdata import Message
@@ -229,15 +241,13 @@ def main():
 
         for case_name, case in cases.items():
             x1, x2 = case["x1"], case["x2"]
-            s1, s2 = np.var(x1, ddof=1), np.var(x2, ddof=1)
 
             plain = {
                 "welch": {a: welch_plain(x1, x2, a) for a in ALPHAS},
                 "f": {a: f_plain(x1, x2, a) for a in ALPHAS},
-                "z": {a: z_plain(x1, x2, a, s1, s2) for a in ALPHAS},
             }
 
-            for test in args.tests.split(","):
+            for test in [t for t in tests if t != "z"]:
                 ht = HEHypothesisTesting(engine)
 
                 for rep in range(args.reps):
@@ -249,10 +259,8 @@ def main():
 
                     if test == "welch":
                         rows = run_welch(engine, ht, case, c1, c2)
-                    elif test == "f":
-                        rows = run_f(engine, ht, case, c1, c2, plain[test])
                     else:
-                        rows = run_z(engine, ht, case, c1, c2)
+                        rows = run_f(engine, ht, case, c1, c2, plain[test])
 
                     for row in rows:
                         row = complete(row, plain[test][row["alpha"]], row["alpha"])
@@ -267,8 +275,41 @@ def main():
 
         file.close()
 
-    rows = summarize(raw_path, args.out_dir / "accuracy_summary.csv")
-    print(f"{len(rows)} summary rows")
+        if "z" in tests:
+            done = completed(z_path, ("case", "rep"), len(ALPHAS))
+            file, writer = open_append(z_path, Z_FIELDS)
+
+            for case_name, case in load_ztest_cases(args.zcases).items():
+                ht = HEHypothesisTesting(engine)
+
+                for rep in range(args.reps):
+                    if (case_name, str(rep)) in done:
+                        continue
+
+                    x1, x2, seed = case["sample"](rep)
+                    plain = {a: z_plain(x1, x2, a, case["var1"], case["var2"]) for a in ALPHAS}
+                    c1 = engine.enc(Message(x1, engine.log_slots))
+                    c2 = engine.enc(Message(x2, engine.log_slots))
+                    rows = run_z(engine, ht, case, c1, c2)
+
+                    for row in rows:
+                        row = complete(row, plain[row["alpha"]], row["alpha"])
+                        writer.writerow({"case": case_name, "test": "z", "rep": rep, "seed": seed,
+                                         **{k: case[k] for k in ("workload", "comparison", "design", "n1", "n2")},
+                                         **{k: row.get(k, "") for k in RAW_FIELDS[3:]}})
+
+                    file.flush()
+                    print(f"{case_name} z rep={rep} "
+                          f"score_abs_err={max(r['score_abs_err'] for r in rows):.2e} "
+                          f"match={sum(r['step_decision'] == r['plain_decision'] for r in rows)}/{len(rows)}",
+                          flush=True)
+
+            file.close()
+
+    for path, summary in ((raw_path, "accuracy_summary.csv"), (z_path, "accuracy_ztest_summary.csv")):
+        if path.is_file():
+            rows = summarize(path, args.out_dir / summary)
+            print(f"{summary}: {len(rows)} rows")
 
 
 if __name__ == "__main__":

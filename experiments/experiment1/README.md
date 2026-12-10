@@ -8,9 +8,9 @@ Compare the decrypted intermediate values of the encrypted tests with their plai
 
 ## Setting
 
-- Six workloads (see the main README), Welch's t-test, the Z-test and the F-test, two-sided significance levels 0.01, 0.025, 0.05 and 0.1, ten repetitions.
+- Welch's t-test and the F-test: six workloads. Z-test: 55 cases sampled from five populations, with the population variances public (see the main README).
+- Two-sided significance levels 0.01, 0.025, 0.05 and 0.1, ten repetitions.
 - For every workload, test and repetition, the encrypted statistics are computed once and every significance level is evaluated as a separate decision.
-- The Z-test uses the sample variance of each group as its public population variance.
 - The critical value of Welch's t-test is compared as c^2. The critical values of the F-test and the Z-test are public.
 
 ## Results (V100, ten repetitions)
@@ -37,11 +37,15 @@ Decision agreement (step output > 0.5 against the plaintext decision): 72 config
 python3 experiments/experiment1/run_accuracy.py --reps 10
 ```
 
+The Z-test needs the files of `datasets/population/` (`download.sh`, then `prepare.py`).
+
 ## Output
 
 | File | Contents |
 | --- | --- |
 | `accuracy_raw.csv` | One row per workload, test, repetition and significance level: plaintext and decrypted statistic, 1/df, critical value, score and p-value, sign and step outputs, and decisions |
 | `accuracy_summary.csv` | Per workload, test and significance level: maximum errors over the repetitions and decision match rates |
+| `accuracy_ztest_raw.csv` | Z-test rows of the population cases, with case, workload, comparison, design, n1, n2 and seed |
+| `accuracy_ztest_summary.csv` | Per Z-test case and significance level, as in `accuracy_summary.csv` |
 
 The results of the paper are in `results/experiment1/`.

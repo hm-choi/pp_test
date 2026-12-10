@@ -3,3 +3,7 @@
 
 # Outputs of new runs (the results of the paper are in results/)
 experiments/*/results/
+
+# Z-test population files (datasets/population/download.sh, prepare.py)
+datasets/population/raw/
+datasets/population/*/*.npy
