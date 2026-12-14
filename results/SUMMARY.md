@@ -10,67 +10,103 @@ workload, significance level and repetition. The critical value is compared as c
 
 | Test | Statistic RE | 1/df RE | Critical RE | Score RE |
 |---|---|---|---|---|
-| Welch's t | 1.36e-07 (2.93e-07) | 2.13e-06 (2.98e-06) | 1.19e-07 (4.35e-08) | 3.91e-06 (6.20e-06) |
-| F | -- | -- | Public | 2.65e-06 (4.97e-06) |
-| Z | 6.50e-09 (1.19e-08) | -- | Public | 1.71e-08 (3.22e-08) |
+| Welch's t | 2.60e-08 (9.79e-08) | 5.79e-07 (1.24e-06) | 1.21e-07 (2.54e-08) | 2.06e-05 (3.55e-05) |
+| F | -- | -- | Public | 3.94e-07 (1.07e-06) |
+| Z | 5.12e-09 (5.73e-09) | -- | Public | 1.82e-08 (3.99e-08) |
 
 Decision agreement (step output > 0.5 against the plaintext decision), reported in Section 5.7:
 
 | Test | Configurations | Runs | Match | Reject / fail to reject |
 |---|---|---|---|---|
-| welch | 24 | 240 | 240 | 24 / 0 |
-| f | 24 | 240 | 240 | 21 / 3 |
-| z | 24 | 240 | 240 | 24 / 0 |
+| welch | 24 | 240 | 240 | 18 / 6 |
+| f | 24 | 240 | 240 | 15 / 9 |
+| z | 24 | 240 | 240 | 18 / 6 |
 
-Workloads:
+Workloads (populations; n records per group are sampled per significance level):
 
-| Workload | n1 / n2 | R | V |
+| Workload | N1 / N2 | [L, U] | Cohen's d |
 |---|---|---|---|
-| insurance_charges_smoker | 274 / 1064 | 62.65 | 0.52 |
-| adult_edu_income | 1024 / 1024 | 15 | 0.0122 |
-| adult_age_gender | 1024 / 1024 | 73 | 0.377 |
-| diabetes_labs_readmitted | 11357 / 54864 | 131 | 0.0399 |
-| credit_limit_default | 6636 / 23364 | 99 | 0.0275 |
-| bank_age_subscribed | 5289 / 39922 | 77 | 0.037 |
+| adult_edu_income | 11,687 / 37,155 | [1, 16] | 0.832 |
+| diabetes_labs_readmitted | 11,357 / 54,864 | [1, 132] | 0.094 |
+| credit_limit_default | 6,636 / 23,364 | [1, 100] | -0.388 |
+| bank_age_subscribed | 5,289 / 39,922 | [18, 95] | 0.070 |
+| mtpl_bonusmalus_claim | 34,060 / 643,953 | [50, 230] | 0.203 |
+| ppd_price_newbuild | 58,501 / 690,234 | [11.385, 84] | 0.329 |
+
+| alpha | 0.01 | 0.025 | 0.05 | 0.1 |
+|---|---|---|---|---|
+| n | 584 | 476 | 393 | 310 |
 
 ## Experiment 2: Critical-boundary approximation (Section 5.5, Table 3)
 
 Squared two-sided t critical value, relative error against SciPy `t.ppf`; 65,536 df points
-log-spaced over [3, 10^4] in two ciphertexts, alpha = 0.05, mean (standard deviation) over the
-repetitions.
+log-spaced over the df range in two ciphertexts, alpha = 0.05, mean (standard deviation) over
+the repetitions.
+
+df in [3, 1000]:
 
 | Degree | Direct-DF MaxRE | Direct-DF MRE | Inverse-DF MaxRE | Inverse-DF MRE |
 |---|---|---|---|---|
-| 7 | 6.09e-01 (1.45e-09) | 7.68e-02 (1.51e-09) | 1.00e-03 (3.35e-08) | 6.61e-04 (1.39e-10) |
-| 15 | 5.76e-01 (2.25e-08) | 6.16e-02 (2.60e-09) | 5.33e-07 (1.18e-07) | 4.34e-08 (1.23e-10) |
-| 31 | 4.67e-01 (3.05e-07) | 4.09e-02 (5.03e-09) | 5.30e-07 (7.39e-08) | 4.33e-08 (1.43e-10) |
-| 63 | 2.37e-01 (2.79e-06) | 2.11e-02 (4.77e-09) | 5.42e-07 (6.27e-08) | 4.35e-08 (1.41e-10) |
-| 127 | 4.58e-02 (1.21e-05) | 4.46e-03 (1.27e-08) | 5.50e-07 (5.87e-08) | 4.33e-08 (1.66e-10) |
+| 7 | 5.17e-01 (2.75e-09) | 6.67e-02 (1.73e-09) | 9.42e-04 (4.28e-08) | 5.41e-04 (2.72e-10) |
+| 15 | 3.23e-01 (3.02e-08) | 3.87e-02 (1.57e-09) | 5.16e-07 (4.49e-08) | 4.39e-08 (1.26e-10) |
+| 31 | 9.23e-02 (1.74e-07) | 1.22e-02 (1.71e-09) | 5.32e-07 (3.90e-08) | 4.38e-08 (1.16e-10) |
+| 63 | 6.13e-03 (4.14e-07) | 8.65e-04 (1.50e-09) | 5.67e-07 (8.10e-08) | 4.40e-08 (8.39e-11) |
+| 127 | 4.57e-05 (7.04e-06) | 3.40e-06 (1.37e-09) | 5.53e-07 (9.61e-08) | 4.39e-08 (8.13e-11) |
 
-Supplementary: plaintext MaxRE over [3, 10^4] for every significance level.
+df in [3, 100000]:
 
-| alpha | Degree | Direct-DF MaxRE | Inverse-DF MaxRE |
-|---|---|---|---|
-| 0.01 | 7 | 7.96e-01 | 1.50e-01 |
-| 0.01 | 15 | 7.68e-01 | 1.34e-07 |
-| 0.01 | 31 | 6.64e-01 | 1.64e-08 |
-| 0.01 | 63 | 3.92e-01 | 1.19e-08 |
-| 0.01 | 127 | 9.43e-02 | 8.48e-09 |
-| 0.025 | 7 | 7.01e-01 | 1.02e-02 |
-| 0.025 | 15 | 6.69e-01 | 7.17e-09 |
-| 0.025 | 31 | 5.59e-01 | 9.78e-09 |
-| 0.025 | 63 | 3.04e-01 | 1.03e-08 |
-| 0.025 | 127 | 6.47e-02 | 9.26e-09 |
-| 0.05 | 7 | 6.09e-01 | 1.00e-03 |
-| 0.05 | 15 | 5.76e-01 | 9.20e-09 |
-| 0.05 | 31 | 4.67e-01 | 8.38e-09 |
-| 0.05 | 63 | 2.37e-01 | 9.08e-09 |
-| 0.05 | 127 | 4.57e-02 | 8.80e-09 |
-| 0.1 | 7 | 5.00e-01 | 6.64e-05 |
-| 0.1 | 15 | 4.68e-01 | 1.08e-08 |
-| 0.1 | 31 | 3.67e-01 | 1.42e-08 |
-| 0.1 | 63 | 1.74e-01 | 1.60e-08 |
-| 0.1 | 127 | 3.00e-02 | 1.44e-08 |
+| Degree | Direct-DF MaxRE | Direct-DF MRE | Inverse-DF MaxRE | Inverse-DF MRE |
+|---|---|---|---|---|
+| 7 | 6.20e-01 (5.90e-11) | 6.72e-02 (5.80e-10) | 1.01e-03 (5.88e-08) | 7.38e-04 (2.17e-10) |
+| 15 | 6.16e-01 (6.96e-10) | 6.41e-02 (1.29e-09) | 5.40e-07 (7.92e-08) | 4.26e-08 (1.30e-10) |
+| 31 | 6.02e-01 (1.07e-08) | 5.66e-02 (5.38e-09) | 5.15e-07 (5.25e-08) | 4.26e-08 (8.98e-11) |
+| 63 | 5.51e-01 (1.60e-07) | 4.27e-02 (4.89e-07) | 5.09e-07 (6.77e-08) | 4.26e-08 (1.62e-10) |
+| 127 | 1.11e+02 (2.56e+02) | 2.84e-02 (3.90e-03) | 5.19e-07 (4.83e-08) | 4.26e-08 (1.33e-10) |
+
+Supplementary: plaintext MaxRE for every significance level.
+
+| df range | alpha | Degree | Direct-DF MaxRE | Inverse-DF MaxRE |
+|---|---|---|---|---|
+| df3-1000 | 0.01 | 7 | 7.14e-01 | 1.34e-01 |
+| df3-1000 | 0.01 | 15 | 5.03e-01 | 1.34e-07 |
+| df3-1000 | 0.01 | 31 | 1.75e-01 | 1.64e-08 |
+| df3-1000 | 0.01 | 63 | 1.56e-02 | 1.19e-08 |
+| df3-1000 | 0.01 | 127 | 8.85e-05 | 8.48e-09 |
+| df3-1000 | 0.025 | 7 | 6.10e-01 | 9.37e-03 |
+| df3-1000 | 0.025 | 15 | 4.03e-01 | 7.18e-09 |
+| df3-1000 | 0.025 | 31 | 1.26e-01 | 9.78e-09 |
+| df3-1000 | 0.025 | 63 | 9.52e-03 | 1.03e-08 |
+| df3-1000 | 0.025 | 127 | 4.08e-05 | 9.26e-09 |
+| df3-1000 | 0.05 | 7 | 5.17e-01 | 9.42e-04 |
+| df3-1000 | 0.05 | 15 | 3.23e-01 | 9.20e-09 |
+| df3-1000 | 0.05 | 31 | 9.23e-02 | 8.38e-09 |
+| df3-1000 | 0.05 | 63 | 6.11e-03 | 9.08e-09 |
+| df3-1000 | 0.05 | 127 | 2.12e-05 | 8.80e-09 |
+| df3-1000 | 0.1 | 7 | 4.13e-01 | 6.35e-05 |
+| df3-1000 | 0.1 | 15 | 2.44e-01 | 1.08e-08 |
+| df3-1000 | 0.1 | 31 | 6.33e-02 | 1.42e-08 |
+| df3-1000 | 0.1 | 63 | 3.62e-03 | 1.60e-08 |
+| df3-1000 | 0.1 | 127 | 9.96e-06 | 1.44e-08 |
+| df3-100000 | 0.01 | 7 | 8.05e-01 | 1.51e-01 |
+| df3-100000 | 0.01 | 15 | 8.02e-01 | 1.38e-07 |
+| df3-100000 | 0.01 | 31 | 7.90e-01 | 1.64e-08 |
+| df3-100000 | 0.01 | 63 | 7.46e-01 | 1.19e-08 |
+| df3-100000 | 0.01 | 127 | 5.93e-01 | 8.47e-09 |
+| df3-100000 | 0.025 | 7 | 7.11e-01 | 1.03e-02 |
+| df3-100000 | 0.025 | 15 | 7.08e-01 | 7.17e-09 |
+| df3-100000 | 0.025 | 31 | 6.94e-01 | 9.77e-09 |
+| df3-100000 | 0.025 | 63 | 6.45e-01 | 1.03e-08 |
+| df3-100000 | 0.025 | 127 | 4.88e-01 | 9.26e-09 |
+| df3-100000 | 0.05 | 7 | 6.20e-01 | 1.01e-03 |
+| df3-100000 | 0.05 | 15 | 6.16e-01 | 9.20e-09 |
+| df3-100000 | 0.05 | 31 | 6.02e-01 | 8.38e-09 |
+| df3-100000 | 0.05 | 63 | 5.51e-01 | 9.08e-09 |
+| df3-100000 | 0.05 | 127 | 4.00e-01 | 8.80e-09 |
+| df3-100000 | 0.1 | 7 | 5.10e-01 | 6.71e-05 |
+| df3-100000 | 0.1 | 15 | 5.07e-01 | 1.08e-08 |
+| df3-100000 | 0.1 | 31 | 4.93e-01 | 1.42e-08 |
+| df3-100000 | 0.1 | 63 | 4.45e-01 | 1.60e-08 |
+| df3-100000 | 0.1 | 127 | 3.09e-01 | 1.44e-08 |
 
 ## Experiment 3: Boundary-sensitive decisions (Section 5.6)
 
@@ -86,15 +122,15 @@ repetitions (80 trials per cell).
 
 ## Experiment 4: Performance (Section 5.7, Table 4)
 
-alpha = 0.05, time (s) as mean (standard deviation) over the repetitions, encryption and
-decryption excluded. ApproxTCrit is included in the Welch total; Statistic is the Welch
-statistics part (Algorithms 1-2).
+alpha = 0.05 (n = 393 per group), time (s) as mean (standard deviation) over the
+repetitions, encryption and decryption excluded. ApproxTCrit is included in the Welch total;
+Statistic is the Welch statistics part (Algorithms 1-2).
 
 | Workload | Welch total | Welch statistic | ApproxTCrit | Welch #BTS | F total | F #BTS | Z total | Z #BTS |
 |---|---|---|---|---|---|---|---|---|
-| insurance_charges_smoker | 5.62 (1.77) | 3.29 (1.13) | 0.40 (0.14) | 10 | 2.11 (0.62) | 4 | 2.08 (0.45) | 4 |
-| adult_edu_income | 5.74 (1.11) | 2.98 (0.73) | 0.53 (0.09) | 10 | 2.19 (0.49) | 4 | 2.06 (0.45) | 4 |
-| adult_age_gender | 6.37 (1.35) | 3.56 (0.86) | 0.48 (0.13) | 10 | 2.26 (0.54) | 4 | 2.01 (0.43) | 4 |
-| diabetes_labs_readmitted | 5.78 (1.21) | 3.07 (0.72) | 0.47 (0.14) | 10 | 2.82 (0.55) | 5 | 1.92 (0.46) | 4 |
-| credit_limit_default | 6.00 (0.99) | 3.03 (0.73) | 0.52 (0.11) | 10 | 2.73 (0.60) | 5 | 2.03 (0.48) | 4 |
-| bank_age_subscribed | 5.84 (1.10) | 2.95 (0.67) | 0.53 (0.09) | 10 | 2.60 (0.67) | 5 | 2.34 (0.31) | 4 |
+| adult_edu_income | 4.41 (1.57) | 2.24 (0.95) | 0.42 (0.16) | 10 | 2.17 (0.47) | 4 | 2.23 (0.50) | 4 |
+| diabetes_labs_readmitted | 6.36 (1.29) | 3.57 (0.94) | 0.50 (0.11) | 10 | 2.12 (0.51) | 4 | 2.21 (0.44) | 4 |
+| credit_limit_default | 6.41 (1.18) | 3.59 (0.78) | 0.50 (0.12) | 10 | 2.16 (0.55) | 4 | 2.14 (0.49) | 4 |
+| bank_age_subscribed | 6.28 (1.13) | 3.54 (0.82) | 0.49 (0.14) | 10 | 2.31 (0.52) | 4 | 2.18 (0.50) | 4 |
+| mtpl_bonusmalus_claim | 6.26 (1.29) | 3.48 (0.86) | 0.49 (0.12) | 10 | 2.18 (0.49) | 4 | 2.21 (0.34) | 4 |
+| ppd_price_newbuild | 6.48 (1.16) | 3.68 (0.75) | 0.50 (0.13) | 10 | 2.08 (0.61) | 4 | 1.86 (0.34) | 4 |

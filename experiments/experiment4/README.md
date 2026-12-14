@@ -18,14 +18,12 @@ Time (s), mean (standard deviation). Statistic is the statistics part of Welch's
 
 | Workload | Welch total | Welch statistic | ApproxTCrit | Welch #BTS | F total | F #BTS | Z total | Z #BTS |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `insurance_charges_smoker` | 5.62 (1.77) | 3.29 (1.13) | 0.40 (0.14) | 10 | 2.11 (0.62) | 4 | 2.08 (0.45) | 4 |
-| `adult_edu_income` | 5.74 (1.11) | 2.98 (0.73) | 0.53 (0.09) | 10 | 2.19 (0.49) | 4 | 2.06 (0.45) | 4 |
-| `adult_age_gender` | 6.37 (1.35) | 3.56 (0.86) | 0.48 (0.13) | 10 | 2.26 (0.54) | 4 | 2.01 (0.43) | 4 |
-| `diabetes_labs_readmitted` | 5.78 (1.21) | 3.07 (0.72) | 0.47 (0.14) | 10 | 2.82 (0.55) | 5 | 1.92 (0.46) | 4 |
-| `credit_limit_default` | 6.00 (0.99) | 3.03 (0.73) | 0.52 (0.11) | 10 | 2.73 (0.60) | 5 | 2.03 (0.48) | 4 |
-| `bank_age_subscribed` | 5.84 (1.10) | 2.95 (0.67) | 0.53 (0.09) | 10 | 2.60 (0.67) | 5 | 2.34 (0.31) | 4 |
-
-For groups larger than 10^4, the constants 1/n and 1/(n - 1) of the mean and the variance are below 10^-4 and are multiplied in two steps, which takes one more level. For the F-test this adds one bootstrapping operation on the Diabetes, Credit Default and Bank Marketing workloads.
+| `adult_edu_income` | 4.41 (1.57) | 2.24 (0.95) | 0.42 (0.16) | 10 | 2.17 (0.47) | 4 | 2.23 (0.50) | 4 |
+| `diabetes_labs_readmitted` | 6.36 (1.29) | 3.57 (0.94) | 0.50 (0.11) | 10 | 2.12 (0.51) | 4 | 2.21 (0.44) | 4 |
+| `credit_limit_default` | 6.41 (1.18) | 3.59 (0.78) | 0.50 (0.12) | 10 | 2.16 (0.55) | 4 | 2.14 (0.49) | 4 |
+| `bank_age_subscribed` | 6.28 (1.13) | 3.54 (0.82) | 0.49 (0.14) | 10 | 2.31 (0.52) | 4 | 2.18 (0.50) | 4 |
+| `mtpl_bonusmalus_claim` | 6.26 (1.29) | 3.48 (0.86) | 0.49 (0.12) | 10 | 2.18 (0.49) | 4 | 2.21 (0.34) | 4 |
+| `ppd_price_newbuild` | 6.48 (1.16) | 3.68 (0.75) | 0.50 (0.13) | 10 | 2.08 (0.61) | 4 | 1.86 (0.34) | 4 |
 
 ## Run
 

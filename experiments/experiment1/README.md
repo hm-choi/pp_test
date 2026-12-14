@@ -19,17 +19,17 @@ Relative error, mean (standard deviation) over every workload, significance leve
 
 | Test | Statistic RE | 1/df RE | Critical RE | Score RE |
 | --- | --- | --- | --- | --- |
-| Welch's t | 1.36e-07 (2.93e-07) | 2.13e-06 (2.98e-06) | 1.19e-07 (4.35e-08) | 3.91e-06 (6.20e-06) |
-| F | -- | -- | Public | 2.65e-06 (4.97e-06) |
-| Z | 6.50e-09 (1.19e-08) | -- | Public | 1.71e-08 (3.22e-08) |
+| Welch's t | 2.60e-08 (9.79e-08) | 5.79e-07 (1.24e-06) | 1.21e-07 (2.54e-08) | 2.06e-05 (3.55e-05) |
+| F | -- | -- | Public | 3.94e-07 (1.07e-06) |
+| Z | 5.12e-09 (5.73e-09) | -- | Public | 1.82e-08 (3.99e-08) |
 
 Decision agreement (step output > 0.5 against the plaintext decision): 72 configurations (six workloads, four significance levels, three tests), all 720 runs match.
 
 | Test | Configurations | Runs | Match | Reject / fail to reject |
 | --- | --- | --- | --- | --- |
-| Welch's t | 24 | 240 | 240 | 24 / 0 |
-| F | 24 | 240 | 240 | 21 / 3 |
-| Z | 24 | 240 | 240 | 24 / 0 |
+| Welch's t | 24 | 240 | 240 | 18 / 6 |
+| F | 24 | 240 | 240 | 15 / 9 |
+| Z | 24 | 240 | 240 | 18 / 6 |
 
 ## Run
 
