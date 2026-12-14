@@ -9,9 +9,9 @@ Compare Chebyshev approximations of the squared two-sided t critical value t_{1-
 ## Setting
 
 - Reference: SciPy `t.ppf`. Error: relative error, reported as MaxRE and MRE.
-- 65,536 df values log-spaced over [3, 10^4], packed into two ciphertexts.
+- Two df ranges, [3, 10^3] and [3, 10^5], each with 65,536 df values log-spaced over the range, packed into two ciphertexts.
 - Degrees 7, 15, 31, 63 and 127.
-- Inverse-DF uses the stored coefficients `coeffs/t_critical_coeffs.py`, fitted on u in [0, 1]. Direct-DF fits a polynomial on df in [3, 10^4] and computes df = 1/u with the inverse square root.
+- Inverse-DF uses the stored coefficients `coeffs/t_critical_coeffs.py`, fitted on u in [0, 1]. Direct-DF fits a polynomial on the df range and computes df = 1/u with the inverse square root.
 - Encrypted evaluation: alpha = 0.05, ten repetitions. The plaintext part covers all four significance levels.
 
 ## Results (V100, alpha = 0.05, ten repetitions)
@@ -39,7 +39,7 @@ python3 experiments/experiment2/run_critical_boundary.py --part he --reps 10 --a
 
 | File | Contents |
 | --- | --- |
-| `plaintext.csv` | Plaintext MaxRE and MRE per method, degree and significance level, over [3, 10^4] and over the df range of each workload, with MaxRE per df band |
-| `he_raw.csv` | Encrypted evaluation per condition, method, degree and repetition: time, bootstrapping count, levels, MaxRE and MRE |
+| `plaintext.csv` | Plaintext MaxRE and MRE per df range, method, degree and significance level, with MaxRE per df band |
+| `he_raw.csv` | Encrypted evaluation per df range, method, degree and repetition: time, bootstrapping count, levels, MaxRE and MRE |
 
-The results of the paper are in `results/experiment2/`. Table 3 uses the rows with `condition = global`.
+The results of the paper are in `results/experiment2/`.

@@ -3,34 +3,24 @@
 Target: the squared two-sided t critical value c^2 = t_{1-alpha/2, df}^2,
 reference SciPy `t.ppf`, error = relative error (MaxRE, MRE).
 
-Plaintext part (--part plain). Every method is evaluated under two df-range
-conditions, each with its own evaluation grid of EVAL_POINTS df (log-spaced
-over the range, plus the Welch df of the cases for a case range):
-- global : df in [3, 10^5];
-- case   : df in [min(n1, n2) - 1, n1 + n2 - 2] for each dataset case (the
-           Welch-Satterthwaite df always lies in this public range).
+Plaintext part (--part plain). Every method is evaluated on each df range of
+DF_RANGES ([3, 10^3] and [3, 10^5]), EVAL_POINTS df log-spaced over the range.
 
-Polynomial methods (Chebyshev interpolation, degrees 2^3-1 .. 2^7-1, fitted on
-the same range they are evaluated on):
-- invdf : input u = 1/df (the global fit is the stored coefficient table,
-          coeffs/t_critical_coeffs.py, fitted on u in [0, 1], i.e. df >= 1);
-- df    : input df.
+Polynomial methods (Chebyshev interpolation, degrees 2^3-1 .. 2^7-1):
+- invdf : input u = 1/df, the stored coefficient table
+          (coeffs/t_critical_coeffs.py, fitted on u in [0, 1], i.e. df >= 1);
+- df    : input df, fitted on the df range.
 
-For the global condition, MaxRE is also reported per df band
-(3-10, 10-30, 30-100, 100-10^4, 10^4-10^5).
+MaxRE is also reported per df band of DF_BANDS inside the range.
 
 HE part (--part he). The same df points (two ciphertexts of 32768 slots) and
-df-range conditions (global and one per distinct case range), encrypted
-u = 1/df at level 12, `--reps` repetitions; runtime, bootstraps, levels,
-relative error against the exact quantile and absolute error against the
-same method in plaintext:
-- invdf : HEHypothesisTesting._critical_value_from_inv_df (stored coefficients,
-          for every condition) (results/he_raw.csv);
-- invdf_range : 1/df polynomial refitted on the case range (case conditions);
+df ranges, encrypted u = 1/df at level 12, `--reps` repetitions; runtime,
+bootstraps, levels, relative error against the exact quantile and absolute
+error against the same method in plaintext:
+- invdf : HEHypothesisTesting._critical_value_from_inv_df (results/he_raw.csv);
 - df    : df = 1/u in HE (invSqrt of u * 0.01 df_hi, which lies in the
           invSqrt domain, squared), then the df polynomial fitted on the
-          condition range (results/he_raw.csv, stage time of the division in
-          nu_time).
+          range (results/he_raw.csv, stage time of the division in nu_time).
 
 Run (inside the HEaaN container, cwd = project root):
     python3 experiments/experiment2/run_critical_boundary.py --part plain
@@ -62,8 +52,8 @@ from coeffs.t_critical_coeffs import (
 
 ALPHAS = [0.01, 0.025, 0.05, 0.1]
 LOG_DEGREES = range(3, 8)  # degree = 2^3-1, ..., 2^7-1
-DF_MIN, DF_MAX = 3.0, 100000.0
-DF_BANDS = [(3.0, 10.0), (10.0, 30.0), (30.0, 100.0), (100.0, 10000.0), (10000.0, 100000.0)]
+DF_RANGES = [(3.0, 1000.0), (3.0, 100000.0)]
+DF_BANDS = [(3.0, 10.0), (10.0, 30.0), (30.0, 100.0), (100.0, 1000.0), (1000.0, 10000.0), (10000.0, 100000.0)]
 REPS = 2
 EVAL_POINTS = 65536  # two ciphertexts of 32768 slots
 
@@ -85,12 +75,10 @@ def errors(y, y_true):
 
 def run_plain(out_dir):
 
-    conditions = he_conditions()
     rows = []
 
-    for range_name, condition in conditions.items():
-        lo, hi = condition["range"]
-        df = eval_grid(condition)[0]
+    for range_name, (lo, hi) in df_ranges().items():
+        df = np.geomspace(lo, hi, EVAL_POINTS)
         u = 1.0 / df
 
         for alpha in ALPHAS:
@@ -101,8 +89,8 @@ def run_plain(out_dir):
                 row = {"range": range_name, "df_lo": lo, "df_hi": hi, "method": method,
                        "degree": degree, "alpha": alpha, "max_re": max_re, "mre": mre}
 
-                if range_name == "global":
-                    for b_lo, b_hi in DF_BANDS:
+                for b_lo, b_hi in DF_BANDS:
+                    if b_hi <= hi:
                         mask = (df >= b_lo) & (df <= b_hi)
                         row[f"max_re_df{b_lo:g}-{b_hi:g}"] = errors(y[mask], y_true[mask])[0]
 
@@ -112,22 +100,15 @@ def run_plain(out_dir):
                 degree = 2 ** ld - 1
 
                 # 1/df input.
-                if range_name == "global":
-                    z = 2.0 * (u - _T_CRITICAL_U_MIN) / (_T_CRITICAL_U_MAX - _T_CRITICAL_U_MIN) - 1.0
-                    y_inv = np.polynomial.chebyshev.chebval(z, _T_CRITICAL_COEFFS[alpha][degree])
-                else:
-                    p = Chebyshev.interpolate(lambda v: exact_sq(alpha, 1.0 / v), degree, domain=[1.0 / hi, 1.0 / lo])
-                    y_inv = p(u)
-
-                add("invdf", degree, y_inv)
+                z = 2.0 * (u - _T_CRITICAL_U_MIN) / (_T_CRITICAL_U_MAX - _T_CRITICAL_U_MIN) - 1.0
+                add("invdf", degree, np.polynomial.chebyshev.chebval(z, _T_CRITICAL_COEFFS[alpha][degree]))
 
                 # df input.
                 p = Chebyshev.interpolate(lambda d: exact_sq(alpha, d), degree, domain=[lo, hi])
                 add("df", degree, p(df))
 
-    fields = sorted({k for r in rows for k in r}, key=lambda k: (
-        ["range", "df_lo", "df_hi", "method", "degree", "alpha", "max_re", "mre"] + [f"max_re_df{a:g}-{b:g}" for a, b in DF_BANDS]
-    ).index(k))
+    fields = ["range", "df_lo", "df_hi", "method", "degree", "alpha", "max_re", "mre"] + [
+        f"max_re_df{a:g}-{b:g}" for a, b in DF_BANDS]
     path = out_dir / "plaintext.csv"
 
     with path.open("w", newline="") as file:
@@ -138,31 +119,9 @@ def run_plain(out_dir):
     print(f"saved {path} ({len(rows)} rows)")
 
 
-def he_conditions():
+def df_ranges():
 
-    # Global range and every distinct case range, with the Welch df of the
-    # cases sharing that range (Adult: both comparisons).
-    from common.cases import load_cases
-
-    out = {"global": {"range": (DF_MIN, DF_MAX), "welch": {}}}
-
-    for name, case in load_cases().items():
-        lo, hi = float(min(case["n1"], case["n2"]) - 1), float(case["n1"] + case["n2"] - 2)
-        a1 = np.var(case["x1"], ddof=1) / case["n1"]
-        a2 = np.var(case["x2"], ddof=1) / case["n2"]
-        df = (a1 + a2) ** 2 / (a1 ** 2 / (case["n1"] - 1) + a2 ** 2 / (case["n2"] - 1))
-        key = next((k for k, c in out.items() if c["range"] == (lo, hi)), name)
-        out.setdefault(key, {"range": (lo, hi), "welch": {}})["welch"][name] = float(df)
-
-    return out
-
-
-def eval_grid(condition):
-
-    # EVAL_POINTS df: log-spaced over the range plus the Welch df of the cases.
-    lo, hi = condition["range"]
-    welch = np.array(sorted(condition["welch"].values()))
-    return np.concatenate([np.geomspace(lo, hi, EVAL_POINTS - len(welch)), welch]), welch
+    return {f"df{lo:g}-{hi:g}": (lo, hi) for lo, hi in DF_RANGES}
 
 
 def run_he_poly(engine, ht, conditions, reps, path, alphas):
@@ -171,14 +130,12 @@ def run_he_poly(engine, ht, conditions, reps, path, alphas):
 
     fields = ["condition", "df_lo", "df_hi", "method", "degree", "alpha", "rep",
               "time", "nu_time", "input_level", "output_level", "bootstrap_count", "nu_bootstrap_count",
-              "max_re", "mre", "max_ae_vs_plain", "max_re_welch", "nu_max_re"]
+              "max_re", "mre", "max_ae_vs_plain", "nu_max_re"]
     rows = []
 
-    for name, condition in conditions.items():
-        lo, hi = condition["range"]
-        df, welch = eval_grid(condition)
+    for name, (lo, hi) in conditions.items():
+        df = np.geomspace(lo, hi, EVAL_POINTS)
         u = 1.0 / df
-        welch_mask = np.isin(df, welch)
         z_inv = 2.0 * (u - _T_CRITICAL_U_MIN) / (_T_CRITICAL_U_MAX - _T_CRITICAL_U_MIN) - 1.0
         dec = lambda c: np.concatenate([np.array(m, dtype=np.complex128).real for m in engine.dec(c)])[:len(df)]
 
@@ -187,9 +144,7 @@ def run_he_poly(engine, ht, conditions, reps, path, alphas):
             max_re, mre = errors(y, y_true)
             rows.append({"condition": name, "df_lo": lo, "df_hi": hi, "method": method,
                          "degree": degree, "alpha": alpha, "rep": rep, "max_re": max_re, "mre": mre,
-                         "max_ae_vs_plain": float(np.max(np.abs(y - y_plain))),
-                         "max_re_welch": errors(y[welch_mask], y_true[welch_mask])[0] if welch_mask.any() else "",
-                         **kw})
+                         "max_ae_vs_plain": float(np.max(np.abs(y - y_plain))), **kw})
 
         for rep in range(reps):
             # 1/df input, stored coefficients.
@@ -206,25 +161,6 @@ def run_he_poly(engine, ht, conditions, reps, path, alphas):
                         np.polynomial.chebyshev.chebval(z_inv, _T_CRITICAL_COEFFS[alpha][degree]),
                         time=elapsed, input_level=12, output_level=out.level(),
                         bootstrap_count=ht.bootstrap_count())
-
-            # 1/df input, refitted on the case range [1/hi, 1/lo].
-            if name != "global":
-                for ld in LOG_DEGREES:
-                    degree = 2 ** ld - 1
-
-                    for alpha in alphas:
-                        p = Chebyshev.interpolate(lambda v: exact_sq(alpha, 1.0 / v), degree, domain=[1.0 / hi, 1.0 / lo])
-                        ctxt = engine.enc(Message(u, engine.log_slots), level=12)
-                        ht.reset_bootstrap_count()
-                        start = time.perf_counter()
-                        zr = engine.mult(ctxt, 2.0 / (1.0 / lo - 1.0 / hi))
-                        zr = engine.sub(zr, (1.0 / lo + 1.0 / hi) / (1.0 / lo - 1.0 / hi))
-                        ht.approx._ensure_cheb_level(zr, degree)
-                        out = engine.evaluate_chebyshev(zr, engine.make_cheb_coeffs(p.coef))
-                        elapsed = time.perf_counter() - start
-                        add("invdf_range", degree, alpha, rep, dec(out), p(u),
-                            time=elapsed, input_level=12, output_level=out.level(),
-                            bootstrap_count=ht.bootstrap_count())
 
             # df input: df = 1/u, then the df polynomial on [lo, hi].
             ctxt = engine.enc(Message(u, engine.log_slots), level=12)
@@ -300,9 +236,7 @@ def run_he(out_dir, reps, alphas):
 
     engine = make_engine()
     ht = HEHypothesisTesting(engine)
-    conditions = he_conditions()
-
-    run_he_poly(engine, ht, conditions, reps, out_dir / "he_raw.csv", alphas)
+    run_he_poly(engine, ht, df_ranges(), reps, out_dir / "he_raw.csv", alphas)
 
 
 def main():

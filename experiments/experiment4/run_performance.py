@@ -1,8 +1,10 @@
 """Execution time and bootstrapping counts of the encrypted hypothesis tests.
 
-For every dataset comparison (experiments/common/cases.py), test and
-repetition: the statistics part and the decision part are timed separately
-(encryption and decryption excluded), together with their bootstrap counts.
+For every workload (experiments/common/cases.py), test and repetition on one
+sample of n = sample_size(alpha) records per group: the statistics part and
+the decision part are timed separately (encryption and decryption excluded),
+together with their bootstrap counts. The Z-test uses the population variances
+of the groups.
 For Welch's t-test, ApproxTCrit alone is timed once more on the same
 encrypted 1/df (it is part of the decision). The decision is decrypted after
 timing only to check it against the plaintext decision.
@@ -15,13 +17,11 @@ import argparse
 import sys
 from pathlib import Path
 
-import numpy as np
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(PROJECT_ROOT))
 sys.path.append(str(PROJECT_ROOT / "experiments"))
 
-from common.cases import load_cases
+from common.cases import load_cases, sample
 from common.he_utils import completed, first, make_engine, open_append, timed
 from common.plain import f_plain, welch_plain, z_plain
 
@@ -34,45 +34,37 @@ TESTS = ["welch", "f", "z"]
 RESULT_DIR = Path(__file__).resolve().parent / "results"
 
 RAW_FIELDS = [
-    "case", "test", "rep", "alpha",
+    "case", "test", "rep", "alpha", "n", "seed",
     "stats_time", "decision_time", "total_time", "stats_bootstraps", "decision_bootstraps",
     "critical_time", "plain_decision", "step_decision",
 ]
 
 
-def run(ht, test, case, c1, c2, plain):
+def run(ht, test, case, n, c1, c2, alpha, p):
 
-    n1, n2, R = case["n1"], case["n2"], case["R"]
+    R = case["R"]
 
     if test == "welch":
-        st_, st, sb = timed(ht, lambda: ht.HE_Welch_statistics(c1, c2, n1, n2, R))
+        st_, st, sb = timed(ht, lambda: ht.HE_Welch_statistics(c1, c2, n, n, R))
     elif test == "f":
-        st_, st, sb = timed(ht, lambda: ht.HE_F_statistics(c1, c2, n1, n2, R))
+        st_, st, sb = timed(ht, lambda: ht.HE_F_statistics(c1, c2, n, n, R))
     else:
-        s1, s2 = np.var(case["x1"], ddof=1), np.var(case["x2"], ddof=1)
-        st_, st, sb = timed(ht, lambda: ht.HE_Z_statistic(c1, c2, n1, n2, s1, s2, R))
+        st_, st, sb = timed(ht, lambda: ht.HE_Z_statistic(c1, c2, n, n, case["var1"], case["var2"], R))
 
-    rows = []
+    if test == "welch":
+        step, dt, db = timed(ht, lambda: ht.HE_Welch_decision(st_, alpha, CRITICAL_LOG_DEGREE))
+        _, ct, _ = timed(ht, lambda: ht._critical_value_from_inv_df(
+            st_["inv_df"], alpha, CRITICAL_LOG_DEGREE, min_output_level=5))
+    elif test == "f":
+        step, dt, db = timed(ht, lambda: ht.HE_F_decision(st_, p["fl"], p["fu"]))
+        ct = ""
+    else:
+        step, dt, db = timed(ht, lambda: ht.HE_Z_decision(st_, alpha))
+        ct = ""
 
-    for alpha in ALPHAS:
-        p = plain[alpha]
-
-        if test == "welch":
-            step, dt, db = timed(ht, lambda: ht.HE_Welch_decision(st_, alpha, CRITICAL_LOG_DEGREE))
-            _, ct, _ = timed(ht, lambda: ht._critical_value_from_inv_df(
-                st_["inv_df"], alpha, CRITICAL_LOG_DEGREE, min_output_level=5))
-        elif test == "f":
-            step, dt, db = timed(ht, lambda: ht.HE_F_decision(st_, p["fl"], p["fu"]))
-            ct = ""
-        else:
-            step, dt, db = timed(ht, lambda: ht.HE_Z_decision(st_, alpha))
-            ct = ""
-
-        rows.append({"alpha": alpha, "stats_time": st, "decision_time": dt, "total_time": st + dt,
-                     "stats_bootstraps": sb, "decision_bootstraps": db, "critical_time": ct,
-                     "plain_decision": int(p["score"] > 0.0), "step": step})
-
-    return rows
+    return {"alpha": alpha, "stats_time": st, "decision_time": dt, "total_time": st + dt,
+            "stats_bootstraps": sb, "decision_bootstraps": db, "critical_time": ct,
+            "plain_decision": int(p["score"] > 0.0), "step": step}
 
 
 def main():
@@ -100,40 +92,35 @@ def main():
     if args.cases != "all":
         cases = {k: v for k, v in cases.items() if k in args.cases.split(",")}
 
-    done = completed(raw_path, ("case", "test", "rep"), len(ALPHAS))
+    done = completed(raw_path, ("case", "test", "alpha", "rep"), 1)
     file, writer = open_append(raw_path, RAW_FIELDS)
 
     for case_name, case in cases.items():
-        x1, x2 = case["x1"], case["x2"]
-        s1, s2 = np.var(x1, ddof=1), np.var(x2, ddof=1)
+        for alpha in ALPHAS:
+            x1, x2, n, seed = sample(case, alpha)
+            plain = {
+                "welch": welch_plain(x1, x2, alpha),
+                "f": f_plain(x1, x2, alpha),
+                "z": z_plain(x1, x2, alpha, case["var1"], case["var2"]),
+            }
 
-        plain = {
-            "welch": {a: welch_plain(x1, x2, a) for a in ALPHAS},
-            "f": {a: f_plain(x1, x2, a) for a in ALPHAS},
-            "z": {a: z_plain(x1, x2, a, s1, s2) for a in ALPHAS},
-        }
+            for test in args.tests.split(","):
+                ht = HEHypothesisTesting(engine)
 
-        for test in args.tests.split(","):
-            ht = HEHypothesisTesting(engine)
+                for rep in range(args.reps):
+                    if (case_name, test, str(alpha), str(rep)) in done:
+                        continue
 
-            for rep in range(args.reps):
-                if (case_name, test, str(rep)) in done:
-                    continue
-
-                c1 = engine.enc(Message(x1, engine.log_slots))
-                c2 = engine.enc(Message(x2, engine.log_slots))
-                rows = run(ht, test, case, c1, c2, plain[test])
-
-                for row in rows:
-                    row["step_decision"] = int(first(engine, row.pop("step")) > 0.5)
+                    c1 = engine.enc(Message(x1, engine.log_slots))
+                    c2 = engine.enc(Message(x2, engine.log_slots))
+                    row = run(ht, test, case, n, c1, c2, alpha, plain[test])
+                    row.update(n=n, seed=seed, step_decision=int(first(engine, row.pop("step")) > 0.5))
                     writer.writerow({"case": case_name, "test": test, "rep": rep,
                                      **{k: row.get(k, "") for k in RAW_FIELDS[3:]}})
-
-                file.flush()
-                r0 = rows[0]
-                print(f"{case_name} {test} rep={rep} total={r0['total_time']:.1f}s "
-                      f"bts={r0['stats_bootstraps'] + r0['decision_bootstraps']} "
-                      f"match={int(r0['step_decision'] == r0['plain_decision'])}", flush=True)
+                    file.flush()
+                    print(f"{case_name} {test} alpha={alpha} n={n} rep={rep} total={row['total_time']:.1f}s "
+                          f"bts={row['stats_bootstraps'] + row['decision_bootstraps']} "
+                          f"match={int(row['step_decision'] == row['plain_decision'])}", flush=True)
 
     file.close()
     print(f"saved {raw_path}")

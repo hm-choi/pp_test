@@ -8,7 +8,7 @@ Measure the execution time and the number of bootstrapping operations of the enc
 
 ## Setting
 
-- Six workloads, Welch's t-test, the F-test and the Z-test, alpha = 0.05, ten repetitions.
+- Six workloads, Welch's t-test, the F-test and the Z-test, alpha = 0.05 (n = 393 per group), ten repetitions on the sample of Experiment 1.
 - Encryption and decryption are not timed. The statistics part and the decision part are timed separately.
 - ApproxTCrit is timed once more on the same encrypted 1/df; this time is part of the Welch total.
 
@@ -37,6 +37,6 @@ python3 experiments/experiment4/run_performance.py --reps 10
 
 | File | Contents |
 | --- | --- |
-| `performance_raw.csv` | One row per workload, test and repetition: statistics, decision and ApproxTCrit times, bootstrapping counts of both parts, and the decisions |
+| `performance_raw.csv` | One row per workload, test and repetition (with n and seed): statistics, decision and ApproxTCrit times, bootstrapping counts of both parts, and the decisions |
 
 The results of the paper are in `results/experiment4/`.

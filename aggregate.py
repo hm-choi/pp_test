@@ -21,6 +21,7 @@ sys.path.append(str(PROJECT_ROOT))
 sys.path.append(str(PROJECT_ROOT / "experiments"))
 
 from common.cases import load_cases
+from common.sample_size import sample_size
 from coeffs.invSqrt_coeffs import _INV_SQRT_MIN, _INV_SQRT_MAX
 
 ALPHAS = ["0.01", "0.025", "0.05", "0.1"]
@@ -69,11 +70,15 @@ def experiment1(rows, cases):
         match = sum(r["plain_decision"] == r["step_decision"] for r in rs)
         out.append(f"| {t} | {len(cfg)} | {len(rs)} | {match} | {rej} / {len(cfg) - rej} |")
 
-    out += ["", "Workloads:", "", "| Workload | n1 / n2 | R | V |", "|---|---|---|---|"]
+    out += ["", "Workloads (populations; n records per group are sampled per significance level):", "",
+            "| Workload | N1 / N2 | [L, U] | Cohen's d |", "|---|---|---|---|"]
 
     for name, c in cases.items():
-        v = np.var(c["x1"], ddof=1) / c["n1"] + np.var(c["x2"], ddof=1) / c["n2"]
-        out.append(f"| {name} | {c['n1']} / {c['n2']} | {c['R']:.4g} | {v:.3g} |")
+        d = (np.mean(c["pop1"]) - np.mean(c["pop2"])) / np.sqrt((c["var1"] + c["var2"]) / 2.0)
+        out.append(f"| {name} | {c['N1']:,} / {c['N2']:,} | [{c['L']:g}, {c['U']:g}] | {d:.3f} |")
+
+    out += ["", "| alpha | " + " | ".join(ALPHAS) + " |", "|---|" + "---|" * len(ALPHAS),
+            "| n | " + " | ".join(str(sample_size(f(a))) for a in ALPHAS) + " |"]
 
     return out
 
@@ -82,28 +87,32 @@ def experiment2(he, plain):
 
     out = ["## Experiment 2: Critical-boundary approximation (Section 5.5, Table 3)", "",
            "Squared two-sided t critical value, relative error against SciPy `t.ppf`; 65,536 df points",
-           "log-spaced over [3, 10^5] in two ciphertexts, alpha = 0.05, mean (standard deviation) over the",
-           "repetitions.", "",
-           "| Degree | Direct-DF MaxRE | Direct-DF MRE | Inverse-DF MaxRE | Inverse-DF MRE |", "|---|---|---|---|---|"]
+           "log-spaced over the df range in two ciphertexts, alpha = 0.05, mean (standard deviation) over",
+           "the repetitions."]
 
-    g = [r for r in he if r["condition"] == "global" and r["alpha"] == "0.05"]
+    for rng in dict.fromkeys(r["condition"] for r in he):
+        g = [r for r in he if r["condition"] == rng and r["alpha"] == "0.05"]
+        out += ["", f"df in [{f(g[0]['df_lo']):g}, {f(g[0]['df_hi']):g}]:", "",
+                "| Degree | Direct-DF MaxRE | Direct-DF MRE | Inverse-DF MaxRE | Inverse-DF MRE |",
+                "|---|---|---|---|---|"]
 
-    for d in ["7", "15", "31", "63", "127"]:
-        cells = []
-
-        for m in ("df", "invdf"):
-            rs = [r for r in g if r["method"] == m and r["degree"] == d]
-            cells += [ms([f(r["max_re"]) for r in rs]), ms([f(r["mre"]) for r in rs])]
-
-        out.append(f"| {d} | " + " | ".join(cells) + " |")
-
-    out += ["", "Supplementary: plaintext MaxRE over [3, 10^5] for every significance level.", "",
-            "| alpha | Degree | Direct-DF MaxRE | Inverse-DF MaxRE |", "|---|---|---|---|"]
-
-    for a in ALPHAS:
         for d in ["7", "15", "31", "63", "127"]:
-            p = {r["method"]: r for r in plain if r["range"] == "global" and r["alpha"] == a and r["degree"] == d}
-            out.append(f"| {a} | {d} | {e(f(p['df']['max_re']))} | {e(f(p['invdf']['max_re']))} |")
+            cells = []
+
+            for m in ("df", "invdf"):
+                rs = [r for r in g if r["method"] == m and r["degree"] == d]
+                cells += [ms([f(r["max_re"]) for r in rs]), ms([f(r["mre"]) for r in rs])]
+
+            out.append(f"| {d} | " + " | ".join(cells) + " |")
+
+    out += ["", "Supplementary: plaintext MaxRE for every significance level.", "",
+            "| df range | alpha | Degree | Direct-DF MaxRE | Inverse-DF MaxRE |", "|---|---|---|---|---|"]
+
+    for rng in dict.fromkeys(r["range"] for r in plain):
+        for a in ALPHAS:
+            for d in ["7", "15", "31", "63", "127"]:
+                p = {r["method"]: r for r in plain if r["range"] == rng and r["alpha"] == a and r["degree"] == d}
+                out.append(f"| {rng} | {a} | {d} | {e(f(p['df']['max_re']))} | {e(f(p['invdf']['max_re']))} |")
 
     return out
 
@@ -138,9 +147,9 @@ def experiment4(rows, cases):
         by[(r["case"], r["test"])].append(r)
 
     out = ["## Experiment 4: Performance (Section 5.7, Table 4)", "",
-           "alpha = 0.05, time (s) as mean (standard deviation) over the repetitions, encryption and",
-           "decryption excluded. ApproxTCrit is included in the Welch total; Statistic is the Welch",
-           "statistics part (Algorithms 1-2).", "",
+           f"alpha = 0.05 (n = {sample_size(0.05)} per group), time (s) as mean (standard deviation) over the",
+           "repetitions, encryption and decryption excluded. ApproxTCrit is included in the Welch total;",
+           "Statistic is the Welch statistics part (Algorithms 1-2).", "",
            "| Workload | Welch total | Welch statistic | ApproxTCrit | Welch #BTS | F total | F #BTS | Z total | Z #BTS |",
            "|---|---|---|---|---|---|---|---|---|"]
 

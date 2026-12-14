@@ -1,16 +1,18 @@
-"""Dataset comparisons shared by the PP-TEST experiments.
+"""Workloads shared by the PP-TEST experiments.
 
-Each case returns two groups with the public values used by
-HEHypothesisTesting: group sizes n1, n2 and R = U - L of the public input
-interval [L, U] (L, U: minimum and maximum of the two groups).
-Adult groups use the first 1,024 records of each group; the other datasets
-use every record of the two groups.
+Each workload compares one attribute between two groups. The full groups are
+the populations: their variances are the public variances of the Z-test, and
+[L, U] (minimum and maximum of the two groups) is the public input interval.
+The tests run on n records per group drawn without replacement, n =
+sample_size(alpha), with a fixed seed per workload and significance level.
 
-Sources (UCI Machine Learning Repository, CC BY 4.0), files in datasets/:
-- Diabetes 130-US Hospitals for Years 1999-2008 (diabetes_130_us_hospitals.csv);
-- Default of Credit Card Clients (default_of_credit_card_clients.csv, converted
-  from the original .xls without changes);
-- Bank Marketing, bank-full.csv.
+Sources, files in datasets/:
+- Adult, Diabetes 130-US Hospitals for Years 1999-2008, Default of Credit Card
+  Clients (converted from the original .xls without changes), Bank Marketing
+  (UCI Machine Learning Repository, CC BY 4.0);
+- freMTPL2freq.csv (CASdatasets, GPL-2), not included (see the README);
+- pp-2025.csv (HM Land Registry Price Paid Data 2025, OGL v3.0), not included
+  (datasets/download.sh).
 """
 
 from pathlib import Path
@@ -18,22 +20,23 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from common.sample_size import sample_size
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATASET_DIR = PROJECT_ROOT / "datasets"
 
-ADULT_SAMPLES_PER_GROUP = 1_024
+SEED = 20_261_214
+PPD_TRIM = 5.0  # percent cut from each tail of the pooled prices
 
 
-def _select(df, group_column, group_value, value_column, scale=1.0, limit=None):
+def _select(df, group_column, group_value, value_column, scale=1.0):
 
-    x = df.loc[df[group_column] == group_value, value_column].to_numpy(dtype=np.float64) / scale
-    return x[:limit] if limit else x
+    return df.loc[df[group_column] == group_value, value_column].to_numpy(dtype=np.float64) / scale
 
 
 def load_cases():
 
-    insurance = pd.read_csv(DATASET_DIR / "insurance.csv")
     adult = pd.read_csv(DATASET_DIR / "adult_dataset.csv")
     diabetes = pd.read_csv(
         DATASET_DIR / "diabetes_130_us_hospitals.csv",
@@ -41,23 +44,19 @@ def load_cases():
     )
     credit = pd.read_csv(DATASET_DIR / "default_of_credit_card_clients.csv")
     bank = pd.read_csv(DATASET_DIR / "bank-full.csv", sep=";")
-    n = ADULT_SAMPLES_PER_GROUP
+    mtpl = pd.read_csv(DATASET_DIR / "freMTPL2freq.csv", usecols=["ClaimNb", "BonusMalus"])
+    mtpl["claim"] = mtpl["ClaimNb"] > 0
+    # No header; columns 1 price, 5 old/new (Y = new build), 14 category (A = standard price paid).
+    ppd = pd.read_csv(DATASET_DIR / "pp-2025.csv", header=None, usecols=[1, 5, 14])
+    ppd = ppd[ppd[14] == "A"]
+    lo, hi = ppd[1].quantile([PPD_TRIM / 100.0, 1.0 - PPD_TRIM / 100.0])
+    ppd = ppd[ppd[1].between(lo, hi)]
 
     raw = {
-        "insurance_charges_smoker": (
-            "Insurance charges/1000: smoker yes vs no",
-            _select(insurance, "smoker", "yes", "charges", 1_000.0),
-            _select(insurance, "smoker", "no", "charges", 1_000.0),
-        ),
         "adult_edu_income": (
             "Adult educational-num: >50K vs <=50K",
-            _select(adult, "income", ">50K", "educational-num", limit=n),
-            _select(adult, "income", "<=50K", "educational-num", limit=n),
-        ),
-        "adult_age_gender": (
-            "Adult age: Female vs Male",
-            _select(adult, "gender", "Female", "age", limit=n),
-            _select(adult, "gender", "Male", "age", limit=n),
+            _select(adult, "income", ">50K", "educational-num"),
+            _select(adult, "income", "<=50K", "educational-num"),
         ),
         "diabetes_labs_readmitted": (
             "Diabetes 130 num_lab_procedures: readmitted <30 days vs not readmitted",
@@ -74,25 +73,47 @@ def load_cases():
             _select(bank, "y", "yes", "age"),
             _select(bank, "y", "no", "age"),
         ),
+        "mtpl_bonusmalus_claim": (
+            "freMTPL2 BonusMalus: at least one claim vs no claim",
+            _select(mtpl, "claim", True, "BonusMalus"),
+            _select(mtpl, "claim", False, "BonusMalus"),
+        ),
+        "ppd_price_newbuild": (
+            f"Price Paid 2025 price/10^4, {PPD_TRIM:g}% trimmed per tail: new build vs existing",
+            _select(ppd, 5, "Y", 1, 10_000.0),
+            _select(ppd, 5, "N", 1, 10_000.0),
+        ),
     }
 
     cases = {}
 
-    for name, (title, x1, x2) in raw.items():
-        n1, n2 = len(x1), len(x2)
+    for w, (name, (title, x1, x2)) in enumerate(raw.items()):
         L = float(min(np.min(x1), np.min(x2)))
         U = float(max(np.max(x1), np.max(x2)))
 
         cases[name] = {
             "name": name,
             "title": title,
-            "x1": x1,
-            "x2": x2,
-            "n1": n1,
-            "n2": n2,
+            "index": w,
+            "pop1": x1,
+            "pop2": x2,
+            "N1": len(x1),
+            "N2": len(x2),
+            "var1": float(np.var(x1)),
+            "var2": float(np.var(x2)),
             "L": L,
             "U": U,
             "R": U - L,
         }
 
     return cases
+
+
+def sample(case, alpha):
+
+    # n records per group without replacement; returns (x1, x2, n, seed).
+    n = sample_size(alpha)
+    seed = SEED + 1_000 * case["index"] + round(alpha * 1_000)
+    rng = np.random.default_rng(seed)
+
+    return rng.choice(case["pop1"], n, replace=False), rng.choice(case["pop2"], n, replace=False), n, seed

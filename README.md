@@ -12,7 +12,7 @@ operators/     Encrypted hypothesis tests (HEhypo_test.py), inverse square root 
                step function (HEapprox.py)
 coeffs/        Chebyshev coefficients of the inverse square root, the critical values
                and the step function, and the notebook that generates them
-datasets/      Datasets of the six workloads
+datasets/      Datasets of the six workloads (download.sh for the files not included)
 experiments/   experiment1 to experiment4, one folder per experiment of the paper,
                invsqrt (parameter search of the inverse square root), common
 results/       GPU results reported in the paper and their summary
@@ -35,18 +35,20 @@ Each experiment folder has its own README with the setting and the results.
 
 ## Workloads
 
-The dataset files are in `datasets/`. The workloads are defined in `experiments/common/cases.py`.
+The workloads are defined in `experiments/common/cases.py`. Each compares one attribute between two groups; the full groups are treated as the populations.
 
-| Workload | File | Attribute | Group 1 | Group 2 | n1 / n2 | [L, U] |
+| Workload | File | Attribute | Group 1 | Group 2 | N1 / N2 | [L, U] |
 | --- | --- | --- | --- | --- | --- | --- |
-| `insurance_charges_smoker` | `insurance.csv` | charges / 1000 | Smoker | Non-smoker | 274 / 1,064 | [1.12, 63.77] |
-| `adult_edu_income` | `adult_dataset.csv` | educational-num | Income > 50K | Income <= 50K | 1,024 / 1,024 | [1, 16] |
-| `adult_age_gender` | `adult_dataset.csv` | age | Female | Male | 1,024 / 1,024 | [17, 90] |
+| `adult_edu_income` | `adult_dataset.csv` | educational-num | Income > 50K | Income <= 50K | 11,687 / 37,155 | [1, 16] |
 | `diabetes_labs_readmitted` | `diabetes_130_us_hospitals.csv` | num_lab_procedures | Readmitted < 30 days | No readmission | 11,357 / 54,864 | [1, 132] |
 | `credit_limit_default` | `default_of_credit_card_clients.csv` | LIMIT_BAL / 10^4 | Default | No default | 6,636 / 23,364 | [1, 100] |
 | `bank_age_subscribed` | `bank-full.csv` | age | Subscribed | Not subscribed | 5,289 / 39,922 | [18, 95] |
+| `mtpl_bonusmalus_claim` | `freMTPL2freq.csv` | BonusMalus | At least one claim | No claim | 34,060 / 643,953 | [50, 230] |
+| `ppd_price_newbuild` | `pp-2025.csv` | price / 10^4 (GBP), 5th-95th percentile | New build | Existing | 58,501 / 690,234 | [11.385, 84] |
 
-The Adult workloads use the first 1,024 records of each group. [L, U] are the minimum and maximum of the two groups and are treated as public, together with n1 and n2.
+Each workload and significance level uses one sample of n records per group, drawn without replacement under a fixed seed and reused by the repetitions. n comes from a power analysis with effect size d = 0.2 and power 0.8 (`experiments/common/sample_size.py`): 584, 476, 393 and 310 for alpha = 0.01, 0.025, 0.05 and 0.1. [L, U] are the minimum and maximum of the two groups; the Z-test uses the group variances.
+
+The UCI datasets (CC BY 4.0) are included. `freMTPL2freq.csv` (CASdatasets, GPL-2) comes from [Kaggle](https://www.kaggle.com/datasets/karansarpal/fremtpl2-french-motor-tpl-insurance-claims) and `pp-2025.csv` from `datasets/download.sh` (contains HM Land Registry data © Crown copyright and database right 2025, licensed under the Open Government Licence v3.0).
 
 ## Environment
 

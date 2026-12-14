@@ -1,8 +1,8 @@
 """Accuracy and decision agreement of the encrypted hypothesis tests.
 
-For every dataset comparison (experiments/common/cases.py), test and
-repetition, the encrypted statistics are computed once and every significance
-level is evaluated as a separate decision. Copies of the intermediate
+For every workload (experiments/common/cases.py) and significance level, one
+sample of n = sample_size(alpha) records per group is drawn and every test is
+repeated on it (fresh encryption per repetition). Copies of the intermediate
 ciphertexts are decrypted afterwards (for the measurement only) and compared
 with the plaintext (SciPy) values.
 
@@ -13,7 +13,7 @@ Tests:
 - f     : s = (s1^2 - F_L s2^2)(s1^2 - F_U s2^2) with the public bound
           m_L m_U; reports score, sign and step;
 - z     : s = Z^2 - z^2 with the public bound max(R^2 / V_public, z^2)
-          (sample variances used as the public variances).
+          (population variances of the groups as the public variances).
 
 invSqrt (welch): V in [_INV_SQRT_MIN, _INV_SQRT_MAX] (coeffs/invSqrt_coeffs.py)
 with the default degree and Newton iterations of HEHypothesisTesting.
@@ -35,7 +35,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(PROJECT_ROOT))
 sys.path.append(str(PROJECT_ROOT / "experiments"))
 
-from common.cases import load_cases
+from common.cases import load_cases, sample
 from common.he_utils import completed, first, make_engine, open_append
 from common.plain import f_plain, welch_plain, z_plain
 
@@ -48,7 +48,7 @@ TESTS = ["welch", "f", "z"]
 RESULT_DIR = Path(__file__).resolve().parent / "results"
 
 RAW_FIELDS = [
-    "case", "test", "rep", "alpha",
+    "case", "test", "rep", "alpha", "n", "seed",
     "plain_stat", "he_stat", "stat_abs_err", "stat_rel_err",
     "plain_inv_df", "he_inv_df", "inv_df_abs_err",
     "plain_critical", "he_critical", "critical_abs_err",
@@ -58,64 +58,44 @@ RAW_FIELDS = [
 ]
 
 
-def run_welch(engine, ht, case, c1, c2):
+def run_welch(engine, ht, case, n, c1, c2, alpha):
 
-    tr = {}
-    st_ = ht.HE_Welch_statistics(c1, c2, case["n1"], case["n2"], case["R"], tr)
-    branches = []
-
-    for alpha in ALPHAS:
-        btr = {}
-        step = ht.HE_Welch_decision(st_, alpha, CRITICAL_LOG_DEGREE, btr)
-        branches.append((alpha, step, btr))
-
-    he_t2 = first(engine, branches[0][2]["t_sq"])
+    tr, btr = {}, {}
+    st_ = ht.HE_Welch_statistics(c1, c2, n, n, case["R"], tr)
+    step = ht.HE_Welch_decision(st_, alpha, CRITICAL_LOG_DEGREE, btr)
+    he_t2 = first(engine, btr["t_sq"])
     he_inv_df = first(engine, tr["inv_df"])
-    rows = []
+    B = btr["score_bound"]
 
-    for alpha, step, btr in branches:
-        B = btr["score_bound"]
-        rows.append(dict(alpha=alpha, he_stat=he_t2, he_inv_df=he_inv_df,
-                         he_critical=math.sqrt(max(first(engine, btr["critical_sq"]), 0.0)),
-                         he_score=first(engine, btr["score_normalized"]) * B, score_bound=B,
-                         he_sign=first(engine, btr["sign"]), he_step=first(engine, step),
-                         he_p=2.0 * stats.t.sf(math.sqrt(max(he_t2, 0.0)), 1.0 / he_inv_df)))
-
-    return rows
+    return dict(alpha=alpha, he_stat=he_t2, he_inv_df=he_inv_df,
+                he_critical=math.sqrt(max(first(engine, btr["critical_sq"]), 0.0)),
+                he_score=first(engine, btr["score_normalized"]) * B, score_bound=B,
+                he_sign=first(engine, btr["sign"]), he_step=first(engine, step),
+                he_p=2.0 * stats.t.sf(math.sqrt(max(he_t2, 0.0)), 1.0 / he_inv_df))
 
 
-def run_f(engine, ht, case, c1, c2, plain):
+def run_f(engine, ht, case, n, c1, c2, alpha, p):
 
-    st_ = ht.HE_F_statistics(c1, c2, case["n1"], case["n2"], case["R"])
-    rows = []
+    btr = {}
+    st_ = ht.HE_F_statistics(c1, c2, n, n, case["R"])
+    step = ht.HE_F_decision(st_, p["fl"], p["fu"], btr)
+    B = btr["score_bound"]
 
-    for alpha in ALPHAS:
-        btr = {}
-        step = ht.HE_F_decision(st_, plain[alpha]["fl"], plain[alpha]["fu"], btr)
-        B = btr["score_bound"]
-        rows.append(dict(alpha=alpha, he_score=first(engine, btr["score_normalized"]) * B, score_bound=B,
-                         he_sign=first(engine, btr["sign"]), he_step=first(engine, step)))
-
-    return rows
+    return dict(alpha=alpha, he_score=first(engine, btr["score_normalized"]) * B, score_bound=B,
+                he_sign=first(engine, btr["sign"]), he_step=first(engine, step))
 
 
-def run_z(engine, ht, case, c1, c2):
+def run_z(engine, ht, case, n, c1, c2, alpha):
 
-    s1, s2 = np.var(case["x1"], ddof=1), np.var(case["x2"], ddof=1)
-    tr = {}
-    st_ = ht.HE_Z_statistic(c1, c2, case["n1"], case["n2"], s1, s2, case["R"], 0.0, tr)
+    tr, btr = {}, {}
+    st_ = ht.HE_Z_statistic(c1, c2, n, n, case["var1"], case["var2"], case["R"], 0.0, tr)
+    step = ht.HE_Z_decision(st_, alpha, btr)
     he_z = first(engine, tr["z"])
-    rows = []
 
-    for alpha in ALPHAS:
-        btr = {}
-        step = ht.HE_Z_decision(st_, alpha, btr)
-        rows.append(dict(alpha=alpha, he_stat=he_z, he_critical=stats.norm.ppf(1.0 - alpha / 2.0),
-                         he_score=first(engine, btr["score"]), score_bound=btr["score_bound"],
-                         he_sign=first(engine, btr["sign"]), he_step=first(engine, step),
-                         he_p=2.0 * stats.norm.sf(abs(he_z))))
-
-    return rows
+    return dict(alpha=alpha, he_stat=he_z, he_critical=stats.norm.ppf(1.0 - alpha / 2.0),
+                he_score=first(engine, btr["score"]), score_bound=btr["score_bound"],
+                he_sign=first(engine, btr["sign"]), he_step=first(engine, step),
+                he_p=2.0 * stats.norm.sf(abs(he_z)))
 
 
 def complete(row, p, alpha):
@@ -154,7 +134,7 @@ def summarize(raw_path, summary_path):
         for row in csv.DictReader(file):
             groups.setdefault((row["case"], row["test"], row["alpha"]), []).append(row)
 
-    fields = ["case", "test", "alpha", "reps", "plain_stat", "stat_rel_err_max", "inv_df_abs_err_max",
+    fields = ["case", "test", "alpha", "n", "reps", "plain_stat", "stat_rel_err_max", "inv_df_abs_err_max",
               "critical_abs_err_max", "plain_score", "score_abs_err_max", "score_bound", "plain_p", "p_abs_err_max",
               "plain_decision", "step_match_rate", "score_decision_match_rate", "p_decision_match_rate",
               "step_min", "step_max"]
@@ -169,7 +149,7 @@ def summarize(raw_path, summary_path):
         dec = int(rs[0]["plain_decision"])
         p_rows = [r for r in rs if r["p_decision"] != ""]
         rows.append({
-            **dict(zip(fields[:3], key)), "reps": len(rs),
+            **dict(zip(fields[:3], key)), "n": rs[0]["n"], "reps": len(rs),
             "plain_stat": rs[0]["plain_stat"],
             "stat_rel_err_max": col(rs, "stat_rel_err").max(),
             "inv_df_abs_err_max": col(rs, "inv_df_abs_err").max(),
@@ -224,46 +204,43 @@ def main():
         if args.cases != "all":
             cases = {k: v for k, v in cases.items() if k in args.cases.split(",")}
 
-        done = completed(raw_path, ("case", "test", "rep"), len(ALPHAS))
+        done = completed(raw_path, ("case", "test", "alpha", "rep"), 1)
         file, writer = open_append(raw_path, RAW_FIELDS)
 
         for case_name, case in cases.items():
-            x1, x2 = case["x1"], case["x2"]
-            s1, s2 = np.var(x1, ddof=1), np.var(x2, ddof=1)
+            for alpha in ALPHAS:
+                x1, x2, n, seed = sample(case, alpha)
+                plain = {
+                    "welch": welch_plain(x1, x2, alpha),
+                    "f": f_plain(x1, x2, alpha),
+                    "z": z_plain(x1, x2, alpha, case["var1"], case["var2"]),
+                }
 
-            plain = {
-                "welch": {a: welch_plain(x1, x2, a) for a in ALPHAS},
-                "f": {a: f_plain(x1, x2, a) for a in ALPHAS},
-                "z": {a: z_plain(x1, x2, a, s1, s2) for a in ALPHAS},
-            }
+                for test in args.tests.split(","):
+                    ht = HEHypothesisTesting(engine)
 
-            for test in args.tests.split(","):
-                ht = HEHypothesisTesting(engine)
+                    for rep in range(args.reps):
+                        if (case_name, test, str(alpha), str(rep)) in done:
+                            continue
 
-                for rep in range(args.reps):
-                    if (case_name, test, str(rep)) in done:
-                        continue
+                        c1 = engine.enc(Message(x1, engine.log_slots))
+                        c2 = engine.enc(Message(x2, engine.log_slots))
 
-                    c1 = engine.enc(Message(x1, engine.log_slots))
-                    c2 = engine.enc(Message(x2, engine.log_slots))
+                        if test == "welch":
+                            row = run_welch(engine, ht, case, n, c1, c2, alpha)
+                        elif test == "f":
+                            row = run_f(engine, ht, case, n, c1, c2, alpha, plain[test])
+                        else:
+                            row = run_z(engine, ht, case, n, c1, c2, alpha)
 
-                    if test == "welch":
-                        rows = run_welch(engine, ht, case, c1, c2)
-                    elif test == "f":
-                        rows = run_f(engine, ht, case, c1, c2, plain[test])
-                    else:
-                        rows = run_z(engine, ht, case, c1, c2)
-
-                    for row in rows:
-                        row = complete(row, plain[test][row["alpha"]], row["alpha"])
+                        row = complete(row, plain[test], alpha)
+                        row.update(n=n, seed=seed)
                         writer.writerow({"case": case_name, "test": test, "rep": rep,
                                          **{k: row.get(k, "") for k in RAW_FIELDS[3:]}})
-
-                    file.flush()
-                    print(f"{case_name} {test} rep={rep} "
-                          f"score_abs_err={max(r['score_abs_err'] for r in rows):.2e} "
-                          f"match={sum(r['step_decision'] == r['plain_decision'] for r in rows)}/{len(rows)}",
-                          flush=True)
+                        file.flush()
+                        print(f"{case_name} {test} alpha={alpha} n={n} rep={rep} "
+                              f"score_abs_err={row['score_abs_err']:.2e} "
+                              f"match={int(row['step_decision'] == row['plain_decision'])}", flush=True)
 
         file.close()
 

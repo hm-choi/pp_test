@@ -3,3 +3,7 @@
 
 # Outputs of new runs (the results of the paper are in results/)
 experiments/*/results/
+
+# Datasets not redistributed (see the README)
+datasets/freMTPL2freq.csv
+datasets/pp-2025.csv
