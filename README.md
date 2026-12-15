@@ -48,7 +48,7 @@ The workloads are defined in `experiments/common/cases.py`. Each compares one at
 
 Each workload and significance level uses one sample of n records per group, drawn without replacement under a fixed seed and reused by the repetitions. n comes from a power analysis with effect size d = 0.2 and power 0.8 (`experiments/common/sample_size.py`): 584, 476, 393 and 310 for alpha = 0.01, 0.025, 0.05 and 0.1. [L, U] are the minimum and maximum of the two groups; the Z-test uses the group variances.
 
-The UCI datasets (CC BY 4.0) are included. `freMTPL2freq.csv` (CASdatasets, GPL-2) comes from [Kaggle](https://www.kaggle.com/datasets/karansarpal/fremtpl2-french-motor-tpl-insurance-claims) and `pp-2025.csv` from `datasets/download.sh` (contains HM Land Registry data © Crown copyright and database right 2025, licensed under the Open Government Licence v3.0).
+The UCI datasets (CC BY 4.0) are included. `freMTPL2freq.csv` (CASdatasets, GPL-2) comes from [Kaggle](https://www.kaggle.com/datasets/karansarpal/fremtpl2-french-motor-tpl-insurance-claims) and `pp-2025.csv` from `datasets/download.sh` (contains HM Land Registry data © Crown copyright and database right 2021, licensed under the Open Government Licence v3.0).
 
 ## Environment
 
