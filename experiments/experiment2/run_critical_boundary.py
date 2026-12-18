@@ -14,13 +14,13 @@ Polynomial methods (Chebyshev interpolation, degrees 2^3-1 .. 2^7-1):
 MaxRE is also reported per df band of DF_BANDS inside the range.
 
 HE part (--part he). The same df points (two ciphertexts of 32768 slots) and
-df ranges, encrypted u = 1/df at level 12, `--reps` repetitions; runtime,
-bootstraps, levels, relative error against the exact quantile and absolute
-error against the same method in plaintext:
-- invdf : HEHypothesisTesting._critical_value_from_inv_df (results/he_raw.csv);
-- df    : df = 1/u in HE (invSqrt of u * 0.01 df_hi, which lies in the
-          invSqrt domain, squared), then the df polynomial fitted on the
-          range (results/he_raw.csv, stage time of the division in nu_time).
+df ranges, encrypted at level 12, `--reps` repetitions; bootstraps, levels,
+relative error against the exact quantile and absolute error against the same
+method in plaintext:
+- invdf : encrypted u = 1/df,
+          HEHypothesisTesting._critical_value_from_inv_df (results/he_raw.csv);
+- df    : encrypted df, mapped to [-1, 1] in HE, then the df polynomial
+          fitted on the range (results/he_raw.csv).
 
 Run (inside the HEaaN container, cwd = project root):
     python3 experiments/experiment2/run_critical_boundary.py --part plain
@@ -29,9 +29,7 @@ Run (inside the HEaaN container, cwd = project root):
 
 import argparse
 import csv
-import math
 import sys
-import time
 from pathlib import Path
 
 import numpy as np
@@ -42,7 +40,6 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(PROJECT_ROOT))
 sys.path.append(str(PROJECT_ROOT / "experiments"))
 
-from coeffs.invSqrt_coeffs import _INV_SQRT_MIN
 from coeffs.t_critical_coeffs import (
     _T_CRITICAL_COEFFS,
     _T_CRITICAL_U_MIN,
@@ -126,11 +123,11 @@ def df_ranges():
 
 def run_he_poly(engine, ht, conditions, reps, path, alphas):
 
-    from engine.HEdata import Ciphertext, Message
+    from engine.HEdata import Message
 
     fields = ["condition", "df_lo", "df_hi", "method", "degree", "alpha", "rep",
-              "time", "nu_time", "input_level", "output_level", "bootstrap_count", "nu_bootstrap_count",
-              "max_re", "mre", "max_ae_vs_plain", "nu_max_re"]
+              "input_level", "output_level", "bootstrap_count",
+              "max_re", "mre", "max_ae_vs_plain"]
     rows = []
 
     for name, (lo, hi) in conditions.items():
@@ -154,42 +151,29 @@ def run_he_poly(engine, ht, conditions, reps, path, alphas):
                 for alpha in alphas:
                     ctxt = engine.enc(Message(u, engine.log_slots), level=12)
                     ht.reset_bootstrap_count()
-                    start = time.perf_counter()
                     out = ht._critical_value_from_inv_df(ctxt, alpha, ld)
-                    elapsed = time.perf_counter() - start
                     add("invdf", degree, alpha, rep, dec(out),
                         np.polynomial.chebyshev.chebval(z_inv, _T_CRITICAL_COEFFS[alpha][degree]),
-                        time=elapsed, input_level=12, output_level=out.level(),
+                        input_level=12, output_level=out.level(),
                         bootstrap_count=ht.bootstrap_count())
 
-            # df input: df = 1/u, then the df polynomial on [lo, hi].
-            ctxt = engine.enc(Message(u, engine.log_slots), level=12)
-            ht.reset_bootstrap_count()
-            start = time.perf_counter()
-            z = he_df_input(engine, ht, ctxt, lo, hi)
-            nu_time = time.perf_counter() - start
-            nu_bts = ht.bootstrap_count()
-            nu = (dec(z) * (hi - lo) + (hi + lo)) / 2.0
-            nu_max_re = errors(nu, df)[0]
-
+            # df input: df mapped to [-1, 1], then the df polynomial on [lo, hi].
             for ld in LOG_DEGREES:
                 degree = 2 ** ld - 1
 
                 for alpha in alphas:
                     p = Chebyshev.interpolate(lambda d: exact_sq(alpha, d), degree, domain=[lo, hi])
-                    zc = Ciphertext(z)
+                    ctxt = engine.enc(Message(df, engine.log_slots), level=12)
                     ht.reset_bootstrap_count()
-                    start = time.perf_counter()
-                    ht.approx._ensure_cheb_level(zc, degree)
-                    out = engine.evaluate_chebyshev(zc, engine.make_cheb_coeffs(p.coef))
-                    elapsed = time.perf_counter() - start
+                    z = engine.sub(engine.mult(ctxt, 2.0 / (hi - lo)), (hi + lo) / (hi - lo))
+                    ht.approx._ensure_cheb_level(z, degree)
+                    out = engine.evaluate_chebyshev(z, engine.make_cheb_coeffs(p.coef))
                     add("df", degree, alpha, rep, dec(out), p(df),
-                        time=nu_time + elapsed, nu_time=nu_time, input_level=12, output_level=out.level(),
-                        bootstrap_count=nu_bts + ht.bootstrap_count(), nu_bootstrap_count=nu_bts,
-                        nu_max_re=nu_max_re)
+                        input_level=12, output_level=out.level(),
+                        bootstrap_count=ht.bootstrap_count())
 
             g = [r for r in rows if r["condition"] == name and r["rep"] == rep]
-            print(f"{name} rep={rep} nu: {nu_time:.2f}s MaxRE={nu_max_re:.1e} | "
+            print(f"{name} rep={rep} | "
                   + " ".join(f"{m}15 a={alphas[-1]} {next(r['max_re'] for r in g if r['method'] == m and r['degree'] == 15 and r['alpha'] == alphas[-1]):.1e}"
                              for m in ["invdf", "df"]), flush=True)
 
@@ -199,24 +183,6 @@ def run_he_poly(engine, ht, conditions, reps, path, alphas):
             rows = [r for r in csv.DictReader(file) if float(r["alpha"]) not in alphas] + rows
 
     write_csv(path, fields, rows)
-
-
-def he_df_input(engine, ht, ctxt_u, lo, hi):
-
-    # df = 1/u for df in [lo, hi]: w = c u with c = _INV_SQRT_MIN * hi lies in
-    # [_INV_SQRT_MIN, _INV_SQRT_MIN * hi / lo], inside the invSqrt domain,
-    # y = 1/sqrt(w) (|y| <= 1 / sqrt(_INV_SQRT_MIN)) and df = c y^2. Returns
-    # df mapped to [-1, 1]: z = 2 df / (hi - lo) - (hi + lo) / (hi - lo)
-    # = (k y)^2 - (hi + lo) / (hi - lo) with k = sqrt(2 c / (hi - lo)).
-    c = _INV_SQRT_MIN * hi
-    w = engine.mult(ctxt_u, c)
-
-    y = ht._inv_sqrt(w, c / lo)
-    ht._ensure_level(y, 5, 1.0 / math.sqrt(_INV_SQRT_MIN))
-
-    yk = engine.mult(y, math.sqrt(2.0 * c / (hi - lo)))
-
-    return engine.sub(engine.mult(yk, yk), (hi + lo) / (hi - lo))
 
 
 def write_csv(path, fields, rows):
